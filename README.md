@@ -68,11 +68,11 @@ GitHub Actions (`.github/workflows/build.yml`) builds, tests and validates every
 2. Create a tag with that same number and push it:
 
 ```
-git tag v0.1.0
-git push origin v0.1.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
-If everything passes on both systems, a release appears with a zip for each one. A tag such as `v0.2.0-beta1` is published as a pre-release. The installation text is in `.github/release-notes.md`.
+If everything passes on both systems, a release appears with a zip for each one. A tag such as `v1.1.0-beta1` is published as a pre-release. The installation text is in `.github/release-notes.md`.
 
 ## Code
 

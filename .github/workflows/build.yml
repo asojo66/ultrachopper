@@ -1,6 +1,6 @@
 name: Build
 
-# Every push is built and tested. A tag such as v0.1.0 also publishes a release.
+# Every push is built and tested. A tag such as v1.0.0 also publishes a release.
 on:
   push:
     branches: ['**']
