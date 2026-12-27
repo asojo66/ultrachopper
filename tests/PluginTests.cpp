@@ -362,34 +362,18 @@ int main (int argc, char* argv[])
             }
         });
 
-        struct Swapper : juce::Timer
+        // The timers are run by hand, because a message loop does not work the same in a console program on every system.
+        for (int i = 0; i < 200; ++i)
         {
-            explicit Swapper (std::function<void()> f) : swap (std::move (f)) { startTimer (5); }
-
-            void timerCallback() override
-            {
-                swap();
-
-                if (--remaining == 0)
-                {
-                    stopTimer();
-                    juce::MessageManager::getInstance()->stopDispatchLoop();
-                }
-            }
-
-            std::function<void()> swap;
-            int remaining = 200;
-        };
-
-        const Swapper swapper ([&]
-        {
+            juce::Thread::sleep (5);
+            juce::Timer::callPendingTimersSynchronously(); // Frees the samples that are no longer playing.
             restored.loadSample (mono);
             restored.setStateInformation (saved.getData(), (int) saved.getSize());
-        });
-        juce::MessageManager::getInstance()->runDispatchLoop();
+        }
 
         stop = true;
         audioThread.join();
+        std::printf ("       %d blocks played meanwhile\n", blocks.load());
         check (blocks > 200, "swaps samples while playing");
     }
 
