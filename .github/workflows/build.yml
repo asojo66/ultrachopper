@@ -46,7 +46,7 @@ jobs:
           cmake --build build --config Release --parallel 4
 
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4 2>&1 | tee check.log
 
       # Without a paid certificate this only makes the bundles consistent: macOS still warns about them.
       - name: Sign for local use
@@ -59,8 +59,8 @@ jobs:
       - name: Validate the VST3
         run: |
           curl -sfLO "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ matrix.name }}.zip"
-          unzip -q "pluginval_${{ matrix.name }}.zip"
-          ${{ matrix.pluginval }} --strictness-level 10 --validate-in-process --validate "$PWD/$PRODUCTS/VST3/UltraChopper.vst3"
+          cmake -E tar xf "pluginval_${{ matrix.name }}.zip"   # Unlike unzip, it is on every runner.
+          ${{ matrix.pluginval }} --strictness-level 10 --validate-in-process --validate "$PWD/$PRODUCTS/VST3/UltraChopper.vst3" 2>&1 | tee check.log
 
       - name: Validate the Audio Unit
         if: runner.os == 'macOS'
@@ -68,7 +68,16 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R "$PRODUCTS/AU/UltraChopper.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aumu Ucp1 Uchp
+          auval -v aumu Ucp1 Uchp 2>&1 | tee check.log
+
+      # Shown on the page of the run, without having to open the log.
+      - name: Show what failed
+        if: failure()
+        run: |
+          [ -f check.log ] || exit 0
+          show() { tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'; }
+          echo "::error title=Failed checks::$(grep -aE 'FAIL|\*\*\*|!!!|rror' check.log | head -40 | show)"
+          echo "::error title=End of the log::$(tail -n 40 check.log | show)"
 
       - name: Package
         run: |
