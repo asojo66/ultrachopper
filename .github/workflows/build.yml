@@ -1,0 +1,123 @@
+name: Build
+
+# Every push is built and tested. A tag such as v0.1.0 also publishes a release.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, pluginval: ./pluginval.exe }
+          - { name: macOS, os: macos-latest, pluginval: ./pluginval.app/Contents/MacOS/pluginval }
+
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env:
+      PRODUCTS: build/UltraChopper_artefacts/Release
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the version in CMakeLists.txt
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^project\(UltraChopper VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          tag=${GITHUB_REF_NAME#v}
+          if [ "${tag%%-*}" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but CMakeLists.txt says $version"
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+
+      # Without a paid certificate this only makes the bundles consistent: macOS still warns about them.
+      - name: Sign for local use
+        if: runner.os == 'macOS'
+        run: |
+          for bundle in "$PRODUCTS"/VST3/*.vst3 "$PRODUCTS"/AU/*.component "$PRODUCTS"/Standalone/*.app; do
+            codesign --force --deep --sign - "$bundle"
+          done
+
+      - name: Validate the VST3
+        run: |
+          curl -sfLO "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ matrix.name }}.zip"
+          unzip -q "pluginval_${{ matrix.name }}.zip"
+          ${{ matrix.pluginval }} --strictness-level 10 --validate-in-process --validate "$PWD/$PRODUCTS/VST3/UltraChopper.vst3"
+
+      - name: Validate the Audio Unit
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$PRODUCTS/AU/UltraChopper.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Ucp1 Uchp
+
+      - name: Package
+        run: |
+          folder=dist/UltraChopper
+          mkdir -p "$folder/Licenses"
+          cp -R "$PRODUCTS/VST3/UltraChopper.vst3" "$folder/"
+          if [ "$RUNNER_OS" = macOS ]; then
+            cp -R "$PRODUCTS/AU/UltraChopper.component" "$PRODUCTS/Standalone/UltraChopper.app" "$folder/"
+          else
+            cp "$PRODUCTS/Standalone/UltraChopper.exe" "$folder/"
+          fi
+          cp README.md "$folder/"
+          cp assets/fonts/*OFL.txt "$folder/Licenses/"
+          if [ -f LICENSE ]; then cp LICENSE "$folder/Licenses/"; fi
+
+          name=UltraChopper-${{ matrix.name }}.zip
+          if [ "$GITHUB_REF_TYPE" = tag ]; then name=UltraChopper-$GITHUB_REF_NAME-${{ matrix.name }}.zip; fi
+          cd dist
+          if [ "$RUNNER_OS" = macOS ]; then
+            ditto -c -k --keepParent UltraChopper "$name"   # Keeps permissions and signatures
+          else
+            cmake -E tar cf "$name" --format=zip UltraChopper
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: UltraChopper-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build    # Both systems have to build and pass every check.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--verify-tag --title "UltraChopper $GITHUB_REF_NAME" --notes-file .github/release-notes.md --generate-notes)
+          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.zip "${options[@]}"
