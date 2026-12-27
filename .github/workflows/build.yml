@@ -19,6 +19,8 @@ jobs:
         include:
           - { name: Windows, os: windows-latest, pluginval: ./pluginval.exe }
           - { name: macOS, os: macos-latest, pluginval: ./pluginval.app/Contents/MacOS/pluginval }
+          # An old system, so that the result also works on newer ones. It has no screen, so it needs a pretend one.
+          - { name: Linux, os: ubuntu-22.04, pluginval: ./pluginval, screen: xvfb-run -a }
 
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -40,13 +42,20 @@ jobs:
             exit 1
           fi
 
+      - name: Install the libraries that JUCE needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev xvfb
+
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel 4
 
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure --parallel 4 2>&1 | tee check.log
+        run: ${{ matrix.screen }} ctest --test-dir build -C Release --output-on-failure --parallel 4 2>&1 | tee check.log
 
       # Without a paid certificate this only makes the bundles consistent: macOS still warns about them.
       - name: Sign for local use
@@ -60,7 +69,7 @@ jobs:
         run: |
           curl -sfLO "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ matrix.name }}.zip"
           cmake -E tar xf "pluginval_${{ matrix.name }}.zip"   # Unlike unzip, it is on every runner.
-          ${{ matrix.pluginval }} --strictness-level 10 --validate-in-process --validate "$PWD/$PRODUCTS/VST3/UltraChopper.vst3" 2>&1 | tee check.log
+          ${{ matrix.screen }} ${{ matrix.pluginval }} --strictness-level 10 --validate-in-process --validate "$PWD/$PRODUCTS/VST3/UltraChopper.vst3" 2>&1 | tee check.log
 
       - name: Validate the Audio Unit
         if: runner.os == 'macOS'
@@ -86,6 +95,8 @@ jobs:
           cp -R "$PRODUCTS/VST3/UltraChopper.vst3" "$folder/"
           if [ "$RUNNER_OS" = macOS ]; then
             cp -R "$PRODUCTS/AU/UltraChopper.component" "$PRODUCTS/Standalone/UltraChopper.app" "$folder/"
+          elif [ "$RUNNER_OS" = Linux ]; then
+            cp "$PRODUCTS/Standalone/UltraChopper" "$folder/"
           else
             cp "$PRODUCTS/Standalone/UltraChopper.exe" "$folder/"
           fi
@@ -98,6 +109,8 @@ jobs:
           cd dist
           if [ "$RUNNER_OS" = macOS ]; then
             ditto -c -k --keepParent UltraChopper "$name"   # Keeps permissions and signatures
+          elif [ "$RUNNER_OS" = Linux ]; then
+            zip -qr "$name" UltraChopper                       # Also keeps permissions
           else
             cmake -E tar cf "$name" --format=zip UltraChopper
           fi
@@ -110,7 +123,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: build    # Both systems have to build and pass every check.
+    needs: build    # Every system has to build and pass every check.
     runs-on: ubuntu-latest
     permissions:
       contents: write

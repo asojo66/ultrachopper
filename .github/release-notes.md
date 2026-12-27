@@ -13,4 +13,6 @@ The plugin is not signed with an Apple certificate. If macOS blocks it, run this
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/UltraChopper.vst3 ~/Library/Audio/Plug-Ins/Components/UltraChopper.component
 ```
 
+**Linux** (64-bit Intel or AMD, Ubuntu 22.04 or a system at least as new): unzip `UltraChopper-…-Linux.zip` and copy the `UltraChopper.vst3` folder to `~/.vst3`. `UltraChopper` works without a DAW.
+
 Then rescan the plugins in your DAW.

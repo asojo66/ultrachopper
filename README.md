@@ -1,6 +1,6 @@
 # UltraChopper
 
-A sampler that repeats a slice of a sample so fast that it becomes a note. It runs as a VST3 instrument (Windows and macOS), an Audio Unit (macOS) and a standalone program.
+A sampler that repeats a slice of a sample so fast that it becomes a note. It runs as a VST3 instrument (Windows, macOS and Linux), an Audio Unit (macOS) and a standalone program.
 
 Downloads are on the [releases page](https://github.com/asojo66/ultrachopper/releases).
 
@@ -47,10 +47,17 @@ Copy `UltraChopper.vst3` to:
 
 - Windows: `C:\Program Files\Common Files\VST3`
 - macOS: `~/Library/Audio/Plug-Ins/VST3` (and `UltraChopper.component` to `~/Library/Audio/Plug-Ins/Components`)
+- Linux: `~/.vst3`
 
 ## Building
 
-You need CMake 3.22 or later and Visual Studio 2022 (Windows) or Xcode (macOS). JUCE is downloaded automatically.
+You need CMake 3.22 or later and Visual Studio 2022 (Windows), Xcode (macOS) or GCC (Linux). JUCE is downloaded automatically.
+
+On Linux you need a compiler with C++20 (GCC 11 or later) and some libraries. On Ubuntu and Debian:
+
+```
+sudo apt install g++ git cmake libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev
+```
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -62,7 +69,7 @@ The results are in `build/UltraChopper_artefacts/Release`.
 
 ### Publishing a version
 
-GitHub Actions (`.github/workflows/build.yml`) builds, tests and validates every push on Windows and macOS. To publish a version:
+GitHub Actions (`.github/workflows/build.yml`) builds, tests and validates every push on Windows, macOS and Linux. To publish a version:
 
 1. Change the number in the `project(UltraChopper VERSION ...)` line of `CMakeLists.txt` and push it.
 2. Create a tag with that same number and push it:
@@ -72,7 +79,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-If everything passes on both systems, a release appears with a zip for each one. A tag such as `v1.1.0-beta1` is published as a pre-release. The installation text is in `.github/release-notes.md`.
+If everything passes on the three systems, a release appears with a zip for each one. A tag such as `v1.1.0-beta1` is published as a pre-release. The installation text is in `.github/release-notes.md`.
 
 ## Code
 
